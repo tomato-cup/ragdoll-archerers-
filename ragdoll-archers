@@ -1,0 +1,1809 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Ragdoll Archers - Ultimate Arsenal</title>
+    <style>
+        :root {
+            --bg-dark: #232323;
+            --hp-red: #ff4d4d;
+            --stamina-blue: #4da6ff;
+            --accent-yellow: #facc15;
+            --text-gray: #aaaaaa;
+            --ui-font: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            --upgrade-green: #4ade80;
+            --iron-gray: #94a3b8;
+            --dark-iron: #475569;
+        }
+
+        body { margin: 0; padding: 0; overflow: hidden; background-color: var(--bg-dark); font-family: var(--ui-font); color: #ffffff; user-select: none; }
+        #game-container { position: relative; width: 100vw; height: 100vh; }
+        canvas { display: block; background-color: #3b3b3b; touch-action: none; }
+        #ui-overlay { position: absolute; inset: 0; pointer-events: none; }
+
+        /* --- MAIN MENU --- */
+        #main-menu { 
+            position: absolute; inset: 0; background: rgba(35, 35, 35, 0.95); 
+            display: flex; flex-direction: row; flex-wrap: wrap; justify-content: center; align-content: flex-start;
+            pointer-events: auto; z-index: 100; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch;
+            touch-action: auto; /* Forces natural scrolling to be allowed */
+        }
+        .menu-section { 
+            display: flex; flex-direction: column; padding: 20px; box-sizing: border-box; 
+            flex: 1 1 300px; max-width: 100%; min-height: min-content;
+        }
+        .section-left { order: 3; background: rgba(0, 0, 0, 0.2); }
+        .section-mid { order: 1; align-items: center; padding-top: 40px; }
+        .section-right { order: 2; background: rgba(0, 0, 0, 0.2); }
+
+        @media (min-width: 950px) {
+            #main-menu { flex-wrap: nowrap; overflow: hidden; align-items: stretch; }
+            .menu-section { height: 100%; overflow-y: auto; }
+            .section-left { order: 1; flex: 0 0 250px; max-width: 300px; }
+            .section-mid { order: 2; flex: 1; }
+            .section-right { order: 3; flex: 0 0 250px; max-width: 300px; }
+        }
+
+        #menu-gold-display { font-size: 2.5rem; font-weight: 900; color: var(--accent-yellow); margin-bottom: 30px; text-shadow: 3px 3px #000; }
+        .upgrade-container { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 90%; }
+        .upgrade-row { display: flex; flex-direction: column; background: rgba(255,255,255,0.05); border-radius: 8px; overflow: hidden; cursor: pointer; transition: all 0.2s; border: 1px solid rgba(255,255,255,0.1); }
+        .upgrade-row:hover { background: rgba(255,255,255,0.15); transform: translateY(-2px); }
+        .upgrade-cost { background: #fff; color: #000; padding: 4px; font-weight: 900; font-size: 0.8rem; text-align: center; }
+        .upgrade-label { padding: 10px; font-size: 0.75rem; font-weight: 900; text-transform: uppercase; text-align: center; }
+
+        #play-btn { margin-top: 40px; margin-bottom: 20px; background: var(--accent-yellow); border: none; padding: 18px 0; width: 100%; max-width: 300px; font-size: 2rem; font-weight: 900; border-radius: 12px; cursor: pointer; box-shadow: 0 6px 0 #a16207; transition: transform 0.1s; }
+        #play-btn:active { transform: translateY(3px); box-shadow: 0 3px 0 #a16207; }
+
+        /* --- VISIBLE SCROLLBARS --- */
+        ::-webkit-scrollbar { width: 12px; height: 12px; }
+        ::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.4); border-radius: 6px; }
+        ::-webkit-scrollbar-thumb { background: var(--accent-yellow); border-radius: 6px; border: 2px solid rgba(0,0,0,0.4); }
+        ::-webkit-scrollbar-thumb:hover { background: #ca8a04; }
+
+        /* Make the arsenal list scrollable internally */
+        #arrow-list { flex-grow: 1; overflow-y: auto; padding-right: 8px; max-height: 55vh; margin-top: 10px; }
+
+        .arrow-item { display: flex; align-items: center; justify-content: space-between; background: #444; padding: 14px; border-radius: 8px; margin-bottom: 8px; font-size: 0.85rem; font-weight: 900; cursor: pointer; border: 2px solid transparent; }
+        .arrow-item.locked { opacity: 0.5; }
+        .arrow-item.active { border-color: var(--accent-yellow); background: #555; }
+
+        /* --- HUD --- */
+        .game-hud { position: absolute; bottom: 40px; left: 40px; display: flex; flex-direction: column; gap: 10px; display: none; pointer-events: auto; }
+        .hud-bar-bg { width: 220px; height: 34px; background: #111; border: 3px solid #000; position: relative; border-radius: 6px; overflow: hidden; }
+        .hud-bar-fill { height: 100%; width: 100%; transition: width 0.3s cubic-bezier(0.17, 0.67, 0.83, 0.67); }
+        .hud-label { position: absolute; width: 100%; text-align: center; top: 50%; transform: translateY(-50%); font-size: 16px; font-weight: 900; text-shadow: 1px 1px #000; }
+        #top-hud { position: absolute; top: 20px; left: 20px; right: 20px; display: flex; justify-content: space-between; align-items: center; display: none; pointer-events: auto; }
+        #game-coin-display { font-size: 1.5rem; font-weight: 900; color: var(--accent-yellow); text-shadow: 2px 2px #000; }
+        #menu-btn { background: #444; border: 2px solid #000; color: white; padding: 8px 20px; font-weight: 900; border-radius: 6px; cursor: pointer; pointer-events: auto; }
+        #level-indicator { position: absolute; top: 30px; width: 100%; text-align: center; font-size: 1.8rem; font-weight: 900; color: #fff; text-shadow: 2px 2px #000; display: none; }
+        #msg { position: absolute; top: 40%; width: 100%; text-align: center; font-size: 5rem; font-weight: 900; text-shadow: 6px 6px #000; opacity: 0; transition: opacity 0.3s; pointer-events: none; z-index: 200; }
+        #msg.show { opacity: 1; }
+
+        /* --- ACCOUNT MODALS --- */
+        .modal-overlay { display: none; position: absolute; inset: 0; background: rgba(0,0,0,0.85); z-index: 300; justify-content: center; align-items: center; pointer-events: auto; }
+        .modal-content { background: #333; padding: 20px; border-radius: 8px; border: 2px solid #555; text-align: center; width: 400px; max-width: 90%; box-shadow: 0 10px 25px rgba(0,0,0,0.5); }
+        .modal-buttons { margin-top: 20px; display: flex; justify-content: space-between; gap: 10px; }
+        .modal-btn { flex: 1; padding: 12px; font-weight: 900; border: none; border-radius: 6px; cursor: pointer; transition: 0.1s; color: #fff; }
+        .modal-btn-primary { background: var(--accent-yellow); color: #000; box-shadow: 0 4px 0 #a16207; }
+        .modal-btn-primary:active { transform: translateY(2px); box-shadow: 0 2px 0 #a16207; }
+        .modal-btn-secondary { background: #555; box-shadow: 0 4px 0 #333; }
+        .modal-btn-secondary:active { transform: translateY(2px); box-shadow: 0 2px 0 #333; }
+        .acc-input { width: 90%; padding: 10px; margin: 8px 0; background: #111; color: #fff; border: 1px solid #555; border-radius: 4px; font-family: inherit; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+    <div id="ui-overlay">
+        <div id="main-menu">
+            <div class="menu-section section-left">
+                <h3 style="text-align:center;">UTILITY</h3>
+                <div class="upgrade-container" style="grid-template-columns: 1fr; width: 100%;">
+                    <div class="upgrade-row" onclick="buyUpgrade('extraLives')">
+                        <div class="upgrade-cost">🪙 <span id="extraLives-cost">50</span></div>
+                        <div class="upgrade-label" style="color: var(--hp-red)">EXTRA LIVES +<span id="extraLives-lv">0</span></div>
+                    </div>
+                    <div class="upgrade-row" onclick="buyUpgrade('staminaRegen')">
+                        <div class="upgrade-cost">🪙 <span id="staminaRegen-cost">15</span></div>
+                        <div class="upgrade-label" style="color: var(--stamina-blue)">STA REGEN +<span id="staminaRegen-lv">0</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="menu-section section-mid">
+                <div id="menu-gold-display">🪙 0</div>
+                
+                <div style="display: flex; gap: 10px; margin-bottom: 5px;">
+                    <button onclick="window.openAccountModal()" style="flex: 1; padding: 10px; background: #3b82f6; color: white; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; box-shadow: 0 3px 0 #1d4ed8;">👤 Account</button>
+                    <button onclick="window.saveProgress()" style="flex: 1; padding: 10px; background: #10b981; color: white; border: none; border-radius: 6px; font-weight: bold; cursor: pointer; box-shadow: 0 3px 0 #047857;">💾 Save Progress</button>
+                </div>
+                <div id="account-status" style="margin-bottom: 20px; color: var(--hp-red); font-size: 0.85rem; font-weight: bold; text-align: center;">Not logged in (Progress is local)</div>
+
+                <div class="upgrade-container">
+                    <div class="upgrade-row" onclick="buyUpgrade('armor')">
+                        <div class="upgrade-cost">🪙 <span id="armor-cost">10</span></div>
+                        <div class="upgrade-label" style="color: var(--iron-gray)">ARMOR +<span id="armor-lv">0</span></div>
+                    </div>
+                    <div class="upgrade-row" onclick="buyUpgrade('health')">
+                        <div class="upgrade-cost">🪙 <span id="health-cost">10</span></div>
+                        <div class="upgrade-label" style="color: var(--hp-red)">HEALTH +<span id="health-lv">0</span></div>
+                    </div>
+                    <div class="upgrade-row" onclick="buyUpgrade('stamina')">
+                        <div class="upgrade-cost">🪙 <span id="stamina-cost">10</span></div>
+                        <div class="upgrade-label" style="color: var(--stamina-blue)">STAMINA +<span id="stamina-lv">0</span></div>
+                    </div>
+                    <div class="upgrade-row" onclick="buyUpgrade('pullSpeed')">
+                        <div class="upgrade-cost">🪙 <span id="pullSpeed-cost">20</span></div>
+                        <div class="upgrade-label" style="color: var(--upgrade-green)">PULL SPEED +<span id="pullSpeed-lv">0</span></div>
+                    </div>
+                    <div class="upgrade-row" onclick="buyUpgrade('damage')">
+                        <div class="upgrade-cost">🪙 <span id="damage-cost">25</span></div>
+                        <div class="upgrade-label" style="color: #fb923c">DAMAGE +<span id="damage-lv">0</span></div>
+                    </div>
+                </div>
+                <p style="text-align:center; font-size: 0.8rem; color: var(--text-gray); margin-top: 10px;">
+                    Armor Lv 2 unlocks Plate. Armor Lv 3 unlocks Helmet.
+                </p>
+                <button id="play-btn">PLAY</button>
+            </div>
+
+            <div class="menu-section section-right">
+                <h3 style="text-align:center;">ARSENAL</h3>
+                <div id="arrow-list"></div>
+            </div>
+        </div>
+
+        <div id="top-hud">
+            <div id="game-coin-display">🪙 0</div>
+            <button id="menu-btn" onclick="goToMenu()">MENU</button>
+        </div>
+
+        <div id="level-indicator">LEVEL 1</div>
+        
+        <div class="game-hud" id="game-hud">
+            <div id="hud-lives" style="font-size: 1.5rem; color: var(--hp-red); font-weight: 900; text-shadow: 2px 2px #000;">❤️❤️❤️</div>
+            <div class="hud-bar-bg">
+                <div id="hud-hp" class="hud-bar-fill" style="background: var(--hp-red);"></div>
+                <div class="hud-label" id="hp-text">100</div>
+            </div>
+            <div class="hud-bar-bg">
+                <div id="hud-sta" class="hud-bar-fill" style="background: var(--stamina-blue);"></div>
+                <div class="hud-label" id="sta-text">100</div>
+            </div>
+        </div>
+
+        <div id="msg">LEVEL CLEARED</div>
+
+        <div id="account-modal" class="modal-overlay">
+            <div class="modal-content">
+                <h2 style="margin: 0 0 15px 0; color: var(--accent-yellow);">ACCOUNT</h2>
+                
+                <div id="account-login-view">
+                    <input type="text" id="acc-user" class="acc-input" placeholder="Username" maxlength="20">
+                    <input type="password" id="acc-pass" class="acc-input" placeholder="Password" maxlength="30">
+                    <div class="modal-buttons">
+                        <button onclick="window.loginAccount()" class="modal-btn modal-btn-primary">Login</button>
+                        <button onclick="window.registerAccount()" class="modal-btn modal-btn-primary" style="background:#10b981; box-shadow: 0 4px 0 #047857;">Register</button>
+                    </div>
+                    <div style="margin-top: 15px; font-size: 0.8rem; cursor: pointer; color: #888; text-decoration: underline;" onclick="window.showAdminLogin()">Admin Access</div>
+                </div>
+
+                <div id="account-logged-view" style="display:none;">
+                    <p style="font-size: 1.1rem; margin-bottom: 20px;">Logged in as: <br><strong id="acc-display-name" style="color:var(--upgrade-green); font-size: 1.5rem;"></strong></p>
+                    <div class="modal-buttons">
+                        <button onclick="window.logoutAccount()" class="modal-btn modal-btn-secondary">Logout</button>
+                        <button onclick="window.promptDeleteAccount()" class="modal-btn modal-btn-secondary" style="background: var(--hp-red); box-shadow: 0 4px 0 #991b1b;">Delete Account</button>
+                    </div>
+                </div>
+
+                <div id="account-delete-confirm-view" style="display:none;">
+                    <p style="font-size: 1.1rem; color: var(--hp-red); margin-bottom: 20px; font-weight: bold;">Are you sure you want to delete your account? This cannot be undone.</p>
+                    <div class="modal-buttons">
+                        <button onclick="window.confirmDeleteAccount()" class="modal-btn modal-btn-secondary" style="background: var(--hp-red); box-shadow: 0 4px 0 #991b1b;">Yes, Delete</button>
+                        <button onclick="window.cancelDeleteAccount()" class="modal-btn modal-btn-primary">Cancel</button>
+                    </div>
+                </div>
+
+                <div id="admin-login-view" style="display:none;">
+                    <p style="color: var(--accent-yellow); font-weight: bold; margin-bottom: 10px;">Enter Admin Code</p>
+                    <input type="password" id="admin-code-input" class="acc-input" placeholder="Admin Code">
+                    <div class="modal-buttons">
+                        <button onclick="window.verifyAdminCode()" class="modal-btn modal-btn-primary">Enter</button>
+                        <button onclick="window.openAccountModal()" class="modal-btn modal-btn-secondary">Back</button>
+                    </div>
+                </div>
+
+                <div id="admin-panel-view" style="display:none;">
+                    <p style="color: var(--hp-red); font-weight: bold; margin-bottom: 5px;">Admin: Issue Timeout</p>
+                    
+                    <div id="admin-account-list" style="max-height: 120px; overflow-y: auto; background: #111; border: 1px solid #555; border-radius: 4px; padding: 5px; margin-bottom: 10px; font-size: 0.85rem; color: #ccc;">
+                        <!-- Account list will appear here -->
+                    </div>
+
+                    <input type="text" id="admin-target-user" class="acc-input" placeholder="Target Username">
+                    <input type="number" id="admin-timeout-time" class="acc-input" placeholder="Timeout Minutes (e.g. 10)">
+                    <div class="modal-buttons">
+                        <button onclick="window.applyTimeout()" class="modal-btn modal-btn-secondary" style="background: var(--hp-red); box-shadow: 0 4px 0 #991b1b;">Apply Timeout</button>
+                        <button onclick="window.openAccountModal()" class="modal-btn modal-btn-primary">Back</button>
+                    </div>
+                </div>
+
+                <button onclick="window.closeAccountModal()" class="modal-btn modal-btn-secondary" style="margin-top:15px; width:100%;">Close</button>
+            </div>
+        </div>
+
+        <div id="message-modal" class="modal-overlay" style="z-index: 400;">
+            <div class="modal-content" style="border-color: var(--accent-yellow);">
+                <h3 id="message-modal-text" style="margin:20px 0; line-height: 1.4;"></h3>
+                <button onclick="window.closeMessageModal()" class="modal-btn modal-btn-primary" style="width:100%;">OK</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+import { getAuth, signInWithCustomToken, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import { getFirestore, doc, setDoc, getDoc, deleteDoc, collection, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+
+let app, auth, db;
+let firebaseUser = null;
+let currentAccount = null;
+
+// Wrap in a safe check so the game doesn't crash if Firebase credentials aren't available
+if (firebaseConfig && Object.keys(firebaseConfig).length > 0) {
+    try {
+        app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        const initAuth = async () => {
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                await signInWithCustomToken(auth, __initial_auth_token);
+            } else {
+                await signInAnonymously(auth);
+            }
+        };
+        initAuth();
+        onAuthStateChanged(auth, u => firebaseUser = u);
+    } catch (e) {
+        console.warn("Cloud features bypassed:", e);
+    }
+}
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const playBtn = document.getElementById('play-btn');
+const mainMenu = document.getElementById('main-menu');
+const gameHud = document.getElementById('game-hud');
+const topHud = document.getElementById('top-hud');
+const levelIndicator = document.getElementById('level-indicator');
+const msg = document.getElementById('msg');
+const menuGold = document.getElementById('menu-gold-display');
+const gameCoinDisplay = document.getElementById('game-coin-display');
+const arrowList = document.getElementById('arrow-list');
+
+const CONFIG = {
+    gravity: 0.22,
+    friction: 0.98,
+    baseStaminaDrain: 0.35,
+    baseStaminaRegen: 0.20,
+    maxPullPower: 12, // Reduced from 16 to make max arrow speed slower
+    aimWheelRadius: 60
+};
+
+let width, height;
+let players = [];
+let arrows = [];
+let platforms = [];
+let worldItems = []; 
+let particles = [];
+let apples = [];
+let appleSpawnTimer = 100;
+let currentLevel = 1;
+let totalCoins = 0;
+let gameState = 'menu';
+let currentLives = 3;
+
+let input = { x: 0, y: 0, startX: 0, startY: 0, isDown: false, pullDist: 0, pullAngle: 0 };
+
+let stats = {
+    armor: 0, health: 0, stamina: 0, pullSpeed: 0, damage: 0, staminaRegen: 0, extraLives: 0,
+    selectedArrow: 'default'
+};
+
+// --- ARSENAL DEFINITIONS & EFFECTS ---
+const ARROW_TYPES = {
+    default: { name: "Default", cost: 0, color: "#ffffff", damage: 35, unlocked: true },
+    heavy: { name: "Heavy", cost: 50, color: "#9ca3af", damage: 55, weight: 1.8, force: 3, unlocked: false },
+    piercing: { name: "Piercing", cost: 100, color: "#e2e8f0", damage: 45, pierce: true, unlocked: false },
+    triple: { name: "Triple Shot", cost: 150, color: "#fcd34d", damage: 25, multishot: 3, spread: 0.2, unlocked: false },
+    curved: { name: "Curved", cost: 200, color: "#c084fc", damage: 40, curve: true, unlocked: false },
+    bomb: { name: "Bomb", cost: 250, color: "#111827", damage: 20, explode: 100, expDmg: 80, unlocked: false },
+    tnt: { name: "TNT", cost: 300, color: "#dc2626", damage: 15, explode: 150, expDmg: 90, unlocked: false },
+    rocket: { name: "Rocket", cost: 350, color: "#fb923c", damage: 30, rocket: true, explode: 80, expDmg: 90, unlocked: false },
+    firework: { name: "Firework", cost: 400, color: "#ec4899", damage: 15, explode: 100, expDmg: 30, firework: true, unlocked: false },
+    fire: { name: "Fire", cost: 450, color: "#ef4444", damage: 30, status: 'fire', duration: 180, unlocked: false },
+    poison: { name: "Poison", cost: 500, color: "#4ade80", damage: 20, status: 'poison', duration: 300, unlocked: false },
+    electro: { name: "Electro", cost: 550, color: "#60a5fa", damage: 35, status: 'shock', duration: 60, unlocked: false },
+    frost: { name: "Frost", cost: 600, color: "#bfdbfe", damage: 30, status: 'frost', duration: 200, unlocked: false },
+    magnet: { name: "Magnet", cost: 650, color: "#ef4444", damage: 30, magnet: true, unlocked: false },
+    hook: { name: "Hook", cost: 700, color: "#71717a", damage: 40, hook: true, unlocked: false },
+    balloon: { name: "Balloon", cost: 750, color: "#f472b6", damage: 20, balloon: true, unlocked: false },
+    trap: { name: "Trap", cost: 800, color: "#84cc16", damage: 20, status: 'trap', duration: 180, unlocked: false },
+    force: { name: "Force", cost: 850, color: "#8b5cf6", damage: 30, force: 5, unlocked: false },
+    arrow_rain: { name: "Arrow Rain", cost: 900, color: "#818cf8", damage: 30, rain: true, unlocked: false },
+    minigun: { name: "Minigun", cost: 950, color: "#52525b", damage: 15, burst: 8, burstDelay: 3, spread: 0.1, unlocked: false },
+    shotgun: { name: "Shotgun", cost: 1000, color: "#3f3f46", damage: 25, multishot: 4, spread: 0.4, force: 2, unlocked: false },
+    laser: { name: "Laser", cost: 1050, color: "#22d3ee", damage: 120, laser: true, weight: 0, unlocked: false },
+    colt: { name: "Colt", cost: 1100, color: "#71717a", damage: 75, force: 10, scale: 3, unlocked: false },
+    lewis: { name: "Lewis", cost: 1150, color: "#52525b", damage: 30, burst: 15, burstDelay: 4, spread: 0.15, unlocked: false },
+    axe: { name: "Axe", cost: 1200, color: "#94a3b8", damage: 60, weight: 1.8, spin: true, status: 'bleed', duration: 300, unlocked: false },
+    mace: { name: "Mace", cost: 1250, color: "#52525b", damage: 80, weight: 2.0, force: 3, unlocked: false },
+    sword: { name: "Sword", cost: 1300, color: "#cbd5e1", damage: 50, pierce: true, spin: true, drawSpeedMult: 0.25, status: 'bleed', duration: 300, unlocked: false },
+    chainsaw: { name: "Chainsaw", cost: 1350, color: "#f97316", damage: 30, chainsaw: true, unlocked: false },
+    shuriken: { name: "Shuriken", cost: 1400, color: "#9ca3af", damage: 45, spin: true, pierce: true, unlocked: false },
+    circular: { name: "Circular", cost: 1450, color: "#06b6d4", damage: 50, circular: true, unlocked: false },
+    vampire: { name: "Vampire", cost: 1500, color: "#be123c", damage: 45, vampire: true, unlocked: false },
+    shield: { name: "Shield", cost: 1550, color: "#3b82f6", damage: 20, shield: true, unlocked: false },
+    snowball: { name: "Snowball", cost: 1600, color: "#ffffff", damage: 15, status: 'frost', duration: 300, unlocked: false },
+    love: { name: "Love", cost: 2000, color: "#fda4af", damage: 5, love: true, unlocked: false },
+    glitch: { name: "Glitch", cost: 1700, color: "#10b981", damage: 80, glitch: true, unlocked: false },
+    years: { name: "Years", cost: 2000, color: "#fcd34d", damage: 0, years: true, unlocked: false }, // Damage scales with level
+    six_paths: { name: "Six Paths", cost: 6000, color: "#a855f7", damage: 100, multishot: 6, spread: 0.3, pierce: true, force: 2, unlocked: false },
+    boss_arrow: { name: "Boss Arrow", cost: 0, color: "#b91c1c", damage: 50, scale: 3.5, force: 5, hidden: true, unlocked: false }
+};
+
+function resize() {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = width;
+    canvas.height = height;
+    setupPlatforms();
+}
+
+function setupPlatforms() {
+    platforms = [
+        { x: width * 0.25, y: height * 0.7, w: 250, h: 400 }, // Moved from 0.1 to 0.25
+        { x: width * 0.75, y: height * 0.72, w: 150, h: 300 },
+        { x: width * 0.85, y: height * 0.45, w: 150, h: 500 }
+    ];
+}
+
+window.addEventListener('resize', resize);
+resize();
+
+class Point {
+    constructor(x, y, radius = 5) {
+        this.x = x; this.y = y; this.oldX = x; this.oldY = y;
+        this.radius = radius;
+    }
+    update() {
+        let vx = (this.x - this.oldX) * CONFIG.friction;
+        let vy = (this.y - this.oldY) * CONFIG.friction;
+        this.oldX = this.x; this.oldY = this.y;
+        this.x += vx; this.y += vy;
+        this.y += CONFIG.gravity;
+
+        platforms.forEach(plat => {
+            if (this.x > plat.x && this.x < plat.x + plat.w) {
+                if (this.y > plat.y && this.oldY <= plat.y + 10) {
+                    this.y = plat.y;
+                    this.oldY = this.y + vy * 0.2;
+                }
+            }
+        });
+    }
+}
+
+class Constraint {
+    constructor(p1, p2, len, stiffness = 0.6) {
+        this.p1 = p1; this.p2 = p2;
+        this.len = len || Math.hypot(p1.x - p2.x, p1.y - p2.y);
+        this.stiffness = stiffness;
+    }
+    solve() {
+        let dx = this.p2.x - this.p1.x;
+        let dy = this.p2.y - this.p1.y;
+        let d = Math.hypot(dx, dy) || 0.1;
+        let diff = (this.len - d) / d * this.stiffness;
+        this.p1.x -= dx * diff; this.p1.y -= dy * diff;
+        this.p2.x += dx * diff; this.p2.y += dy * diff;
+    }
+}
+
+class Particle {
+    constructor(x, y, color, type = 'spark') {
+        this.x = x; this.y = y;
+        this.vx = (Math.random() - 0.5) * 10;
+        this.vy = (Math.random() - 0.5) * 10;
+        this.color = color;
+        this.life = 1.0;
+        this.decay = Math.random() * 0.05 + 0.02;
+        this.type = type; // spark, heart
+    }
+    update() {
+        this.x += this.vx; this.y += this.vy;
+        this.life -= this.decay;
+    }
+    draw() {
+        ctx.globalAlpha = Math.max(0, this.life);
+        ctx.fillStyle = this.color;
+        if (this.type === 'heart') {
+            ctx.font = "16px Arial";
+            ctx.fillText("❤️", this.x, this.y);
+        } else {
+            ctx.beginPath(); ctx.arc(this.x, this.y, 3, 0, Math.PI*2); ctx.fill();
+        }
+        ctx.globalAlpha = 1.0;
+    }
+}
+
+function createExplosion(x, y, radius, damage, color = '#fb923c', arrowType = 'default') {
+    // Visuals
+    for (let i = 0; i < 20; i++) particles.push(new Particle(x, y, color));
+    
+    // Shockwave
+    ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI*2); 
+    ctx.fillStyle = color; ctx.globalAlpha = 0.5; ctx.fill(); ctx.globalAlpha = 1.0;
+
+    // Physics & Damage
+    players.forEach(p => {
+        if (p.dead) return;
+        let hit = false;
+        p.points.forEach(pt => {
+            const dist = Math.hypot(pt.x - x, pt.y - y);
+            if (dist < radius) {
+                hit = true;
+                const force = (radius - dist) / radius * 15;
+                pt.x += ((pt.x - x) / dist) * force;
+                pt.y += ((pt.y - y) / dist) * force;
+            }
+        });
+        if (hit) p.takeDamage(damage, p.chest, {x:0, y:0}, false, arrowType);
+    });
+}
+
+function drawKnightArmor(ctx, type, x, y, rotation, scale = 1.0) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(rotation); ctx.scale(scale, scale);
+    ctx.fillStyle = '#94a3b8'; ctx.strokeStyle = '#334155'; ctx.lineWidth = 2;
+
+    if (type === 'helmet') {
+        ctx.beginPath(); ctx.moveTo(-18, -20); ctx.lineTo(18, -20); ctx.lineTo(18, 10); ctx.lineTo(0, 18); ctx.lineTo(-18, 10); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#1e293b'; ctx.fillRect(-12, -5, 24, 4); ctx.fillRect(-2, -5, 4, 15);
+    } else {
+        ctx.beginPath(); ctx.moveTo(-15, -15); ctx.lineTo(15, -15); ctx.lineTo(12, 18); ctx.lineTo(-12, 18); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, -15); ctx.lineTo(0, 18); ctx.stroke();
+    }
+    ctx.restore();
+}
+
+class ArmorPiece {
+    constructor(type, x, y, vx, vy, scale = 1.0) {
+        this.type = type; 
+        this.scale = scale;
+        this.p = new Point(x, y, 15 * scale);
+        this.p.oldX = x - vx; this.p.oldY = y - vy;
+        this.rotation = 0; this.rv = (Math.random() - 0.5) * 0.2;
+        this.active = true;
+    }
+    update() {
+        this.p.update(); this.rotation += this.rv;
+        if (this.p.y > height + 100) this.active = false;
+    }
+    draw() { drawKnightArmor(ctx, this.type, this.p.x, this.p.y, this.rotation, this.scale); }
+}
+
+class Apple {
+    constructor() {
+        this.x = Math.random() * (width - 200) + 100; 
+        this.y = height + 30; 
+        this.vx = (Math.random() - 0.5) * 3; // Slower horizontal speed
+        this.vy = -(Math.random() * 3 + 8); // Slower initial upward speed
+        this.active = true;
+        this.radius = 16;
+        this.rotation = Math.random() * Math.PI * 2;
+        this.rv = (Math.random() - 0.5) * 0.05; // Slower spin
+
+        let rand = Math.random();
+        if (rand < 0.1) {
+            this.type = 'gold'; this.color = '#facc15';
+        } else if (rand < 0.4) {
+            this.type = 'great'; this.color = '#4ade80';
+        } else {
+            this.type = 'normal'; this.color = '#ef4444';
+        }
+    }
+    update() {
+        this.x += this.vx;
+        this.y += this.vy;
+        this.vy += 0.15; // Much lighter gravity so the whole arc is floaty and slow
+        this.rotation += this.rv;
+        if (this.y > height + 100) this.active = false;
+    }
+    draw() {
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.rotate(this.rotation);
+        
+        ctx.fillStyle = this.color;
+        ctx.beginPath();
+        ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+        ctx.fill();
+        
+        ctx.strokeStyle = '#4d2c10';
+        ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(0, -this.radius + 2);
+        ctx.quadraticCurveTo(5, -this.radius - 5, 8, -this.radius - 8);
+        ctx.stroke();
+
+        ctx.fillStyle = '#22c55e';
+        ctx.beginPath();
+        ctx.ellipse(8, -this.radius - 2, 6, 3, -Math.PI / 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+        ctx.beginPath();
+        ctx.ellipse(-6, -6, 5, 3, Math.PI / 4, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+    }
+}
+
+class Stickman {
+    constructor(x, y, isPlayer, difficulty = 1, isBoss = false) {
+        this.startX = x; this.startY = y;
+        this.isPlayer = isPlayer;
+        this.difficulty = difficulty;
+        this.isBoss = isBoss;
+        this.scale = isBoss ? 2.2 : 1.0;
+        this.maxHp = isPlayer ? (100 + stats.health * 25) : (isBoss ? 500 + currentLevel * 50 : 70 + currentLevel * 15);
+        this.hp = this.maxHp;
+        this.maxStamina = isPlayer ? (100 + stats.stamina * 20) : (isBoss ? 200 : 100);
+        this.stamina = this.maxStamina;
+        this.drawPower = 0;
+        this.dead = false;
+        this.isRagdoll = false;
+        this.recoveryTimer = 0;
+        this.aiTimer = Math.random() * 60;
+        this.fireCooldown = 0;
+        
+        // Effects
+        this.shieldHp = 0;
+        this.statusTimers = { fire: 0, poison: 0, shock: 0, frost: 0, trap: 0, bleed: 0 };
+        this.burstQueue = []; // For Minigun, Colt, Lewis
+        this.isAging = false;
+        this.ageFactor = 0;
+        this.infatuation = 0; // The love arrow effect
+
+        if (isPlayer) {
+            this.hasChestPlate = stats.armor >= 2;
+            this.hasHelmet = stats.armor >= 3;
+            this.helmetHp = 50 + stats.armor * 20;
+            this.chestHp = 80 + stats.armor * 30;
+        } else {
+            this.hasChestPlate = currentLevel >= 3 || isBoss; 
+            this.hasHelmet = currentLevel >= 6 || isBoss;
+            this.helmetHp = isBoss ? 250 : 30 + currentLevel * 5;
+            this.chestHp = isBoss ? 400 : 50 + currentLevel * 10;
+        }
+        
+        let s = this.scale;
+        this.head = new Point(x, y - 90 * s, 15 * s); this.neck = new Point(x, y - 75 * s, 5 * s);
+        this.chest = new Point(x, y - 50 * s, 7 * s); this.pelvis = new Point(x, y - 20 * s, 7 * s);
+        this.lHand = new Point(x - 8 * s, y - 20 * s, 4 * s); this.rHand = new Point(x + 8 * s, y - 20 * s, 4 * s); 
+        this.lFoot = new Point(x - 15 * s, y, 6 * s); this.rFoot = new Point(x + 15 * s, y, 6 * s);
+
+        this.points = [this.head, this.neck, this.chest, this.pelvis, this.lHand, this.rHand, this.lFoot, this.rFoot];
+        this.constraints = [
+            new Constraint(this.head, this.neck, 15 * s, 0.9), new Constraint(this.neck, this.chest, 25 * s, 0.9),
+            new Constraint(this.chest, this.pelvis, 30 * s, 0.9), new Constraint(this.chest, this.lHand, 35 * s, 0.7),
+            new Constraint(this.chest, this.rHand, 35 * s, 0.7), new Constraint(this.pelvis, this.lFoot, 40 * s, 0.8),
+            new Constraint(this.pelvis, this.rFoot, 40 * s, 0.8)
+        ];
+    }
+
+    update() {
+        if (this.dead) {
+            this.points.forEach(p => p.update());
+            for(let i=0; i<15; i++) this.constraints.forEach(c => c.solve());
+            return;
+        }
+
+        if (this.fireCooldown > 0) this.fireCooldown--;
+
+        // Fall off map check
+        if (this.pelvis.y > height + 50) {
+            this.hp = 0;
+            if (this.isPlayer && currentLives > 1) {
+                currentLives--;
+                this.hp = this.maxHp;
+                this.isRagdoll = true;
+                this.recoveryTimer = 120;
+                this.statusTimers = { fire: 0, poison: 0, shock: 0, frost: 0, trap: 0, bleed: 0 };
+                this.isAging = false;
+                this.ageFactor = 0;
+                this.infatuation = 0;
+                
+                // Safely reset player to the main platform
+                const safeX = platforms[0].x + 125;
+                const safeY = platforms[0].y;
+                const offsetX = safeX - this.pelvis.x;
+                const offsetY = (safeY - 50) - this.pelvis.y;
+                this.points.forEach(pt => {
+                    pt.x += offsetX;
+                    pt.y += offsetY;
+                    pt.oldX = pt.x;
+                    pt.oldY = pt.y;
+                });
+                this.startX = safeX;
+                this.startY = safeY;
+            } else {
+                this.dead = true;
+                this.isRagdoll = true;
+                if (!this.isPlayer) {
+                    totalCoins += this.isBoss ? 150 : (currentLevel > 10 ? 10 : 5 + currentLevel);
+                    updateMenuUI();
+                    checkLevelClear();
+                } else {
+                    setTimeout(() => goToMenu(), 3000);
+                }
+            }
+            return;
+        }
+
+        // Apply Status Effects
+        if (this.statusTimers.fire > 0) { this.takeDamage(0.2, this.chest, {x:0, y:0}, true, 'status'); this.statusTimers.fire--; particles.push(new Particle(this.chest.x, this.chest.y, '#ef4444')); }
+        if (this.statusTimers.poison > 0) { this.takeDamage(0.1, this.chest, {x:0, y:0}, true, 'status'); this.statusTimers.poison--; }
+        if (this.statusTimers.bleed > 0) { this.takeDamage(0.25, this.chest, {x:0, y:0}, true, 'status'); this.statusTimers.bleed--; if (Math.random() < 0.1) particles.push(new Particle(this.chest.x, this.chest.y, '#991b1b')); }
+        if (this.statusTimers.shock > 0) { this.isRagdoll = true; this.recoveryTimer = 10; this.statusTimers.shock--; particles.push(new Particle(this.head.x, this.head.y, '#facc15')); }
+        if (this.statusTimers.frost > 0) { this.statusTimers.frost--; }
+        if (this.statusTimers.trap > 0) { this.isRagdoll = true; this.recoveryTimer = 10; this.statusTimers.trap--; this.pelvis.x = this.startX; this.pelvis.y = this.startY; }
+
+        if (this.isAging && !this.dead) {
+            // Gradually slow down over time, maxing out at an 85% speed reduction
+            this.ageFactor = Math.min(0.85, this.ageFactor + 0.001);
+            if (Math.random() < 0.05) particles.push(new Particle(this.head.x, this.head.y - 10, '#fcd34d', 'spark'));
+        }
+
+        if (this.infatuation > 0 && !this.dead) {
+            if (Math.random() < 0.02) particles.push(new Particle(this.head.x, this.head.y - 15, '#fda4af', 'heart'));
+        }
+
+        // Process Burst Queue
+        if (this.burstQueue.length > 0) {
+            let b = this.burstQueue[0];
+            b.timer--;
+            if (b.timer <= 0) {
+                let offsetAngle = b.angle + (Math.random() - 0.5) * b.spread;
+                arrows.push(new Arrow(this.lHand.x, this.lHand.y, Math.cos(offsetAngle) * b.pwr, Math.sin(offsetAngle) * b.pwr, this, b.type));
+                b.count--;
+                b.timer = b.delay;
+                if (b.count <= 0) this.burstQueue.shift();
+            }
+        }
+
+        // Action speed reduced by frost and aging
+        const speedMod = (this.statusTimers.frost > 0 ? 0.5 : 1) * (1 - this.ageFactor);
+        const isAiming = (this.isPlayer && input.isDown) || (!this.isPlayer && !this.isRagdoll && this.aiTimer > (120/this.difficulty));
+        
+        if (isAiming) {
+            const arrowDrawMult = this.isPlayer ? (ARROW_TYPES[stats.selectedArrow].drawSpeedMult || 1) : 1;
+            // Draw speed is halved for both player and enemy
+            const pullRate = (this.isPlayer ? (0.06 + stats.pullSpeed * 0.025) : 0.04) * speedMod * arrowDrawMult;
+            
+            // Enemy pull power (shot speed) is lowered to 8 (12 for bosses)
+            const targetPwr = this.isPlayer ? Math.min(input.pullDist * 0.08, CONFIG.maxPullPower) : (this.isBoss ? 12 : 8);
+            this.drawPower += (targetPwr - this.drawPower) * pullRate;
+            
+            // Bosses have infinite stamina and don't drain it
+            if (!this.isBoss) {
+                this.stamina -= CONFIG.baseStaminaDrain * speedMod;
+            }
+            
+            if (this.stamina <= 0) {
+                this.stamina = 0;
+                this.isRagdoll = true;
+                this.recoveryTimer = 100;
+                if (this.isPlayer) input.isDown = false;
+            }
+        } else {
+            this.drawPower *= 0.5;
+            const regen = this.isPlayer ? (CONFIG.baseStaminaRegen + stats.staminaRegen * 0.1) : CONFIG.baseStaminaRegen;
+            this.stamina = Math.min(this.maxStamina, this.stamina + regen);
+            if (this.isRagdoll && this.statusTimers.shock <= 0 && this.statusTimers.trap <= 0) {
+                this.recoveryTimer -= speedMod;
+                // Wait until stamina is at least 30 before trying to stand up
+                if (this.recoveryTimer <= 0 && this.stamina >= 30) {
+                    // Check if resting on a platform before standing up
+                    let groundY = null;
+                    platforms.forEach(plat => {
+                        if (this.pelvis.x > plat.x && this.pelvis.x < plat.x + plat.w) {
+                            if (plat.y >= this.pelvis.y - 40) {
+                                if (groundY === null || plat.y < groundY) groundY = plat.y;
+                            }
+                        }
+                    });
+                    
+                    if (groundY !== null && Math.abs(this.pelvis.y - groundY) < 60) {
+                        this.isRagdoll = false;
+                        this.startX = this.pelvis.x;
+                        this.startY = groundY;
+                    } else {
+                        this.recoveryTimer = 10; // Try again in a bit, still falling
+                    }
+                }
+            }
+        }
+
+        if (!this.isRagdoll) {
+            // Allow characters to be pushed back and update their anchor point
+            // Locked in place while aiming
+            if (!isAiming && Math.abs(this.pelvis.x - this.startX) > 15) {
+                this.startX += (this.pelvis.x - this.startX) * 0.1;
+            }
+
+            // Check if their anchor point is still over a platform
+            let groundY = null;
+            platforms.forEach(plat => {
+                if (this.startX > plat.x && this.startX < plat.x + plat.w) {
+                    if (plat.y >= this.pelvis.y - 40) {
+                        if (groundY === null || plat.y < groundY) groundY = plat.y;
+                    }
+                }
+            });
+
+            if (groundY !== null) {
+                this.startY = groundY;
+            } else {
+                // Slipped off the edge!
+                this.isRagdoll = true;
+                this.recoveryTimer = 60;
+            }
+
+            let stance = isAiming ? 0.6 : 0.15;
+            let footStance = isAiming ? 0.6 : 0.2;
+            let s = this.scale;
+
+            this.lFoot.x += (this.startX - 15*s - this.lFoot.x) * footStance; this.lFoot.y += (this.startY - this.lFoot.y) * footStance;
+            this.rFoot.x += (this.startX + 15*s - this.rFoot.x) * footStance; this.rFoot.y += (this.startY - this.rFoot.y) * footStance;
+            this.pelvis.x += (this.startX - this.pelvis.x) * stance; this.pelvis.y += (this.startY - 35*s - this.pelvis.y) * stance;
+            this.chest.x += (this.pelvis.x - this.chest.x) * stance; this.chest.y += (this.pelvis.y - 35*s - this.chest.y) * stance;
+            this.head.x += (this.chest.x - this.head.x) * 0.2; this.head.y += (this.chest.y - 45*s - this.head.y) * 0.2;
+
+            this.points.forEach(p => p.update());
+            for(let i=0; i<20; i++) this.constraints.forEach(c => c.solve());
+        } else {
+            // Locked in place while ragdolled
+            this.pelvis.x += (this.startX - this.pelvis.x) * 0.8;
+            this.chest.x += (this.startX - this.chest.x) * 0.2;
+
+            this.points.forEach(p => p.update());
+            for(let i=0; i<15; i++) this.constraints.forEach(c => c.solve());
+        }
+
+        if (isAiming) {
+            let s = this.scale;
+            const angle = this.isPlayer ? input.pullAngle : Math.atan2(players[0].chest.y - this.chest.y, players[0].chest.x - this.chest.x);
+            this.lHand.x = this.chest.x + Math.cos(angle) * 35*s; this.lHand.y = this.chest.y + Math.sin(angle) * 35*s;
+            const drawOffset = this.drawPower * 1.5 * s;
+            this.rHand.x = this.chest.x - Math.cos(angle) * (15*s + drawOffset); this.rHand.y = this.chest.y - Math.sin(angle) * (15*s + drawOffset);
+        } else if (!this.isRagdoll) {
+            let s = this.scale;
+            this.lHand.x += (this.chest.x - 5*s - this.lHand.x) * 0.1; this.lHand.y += (this.chest.y + 35*s - this.lHand.y) * 0.1;
+            this.rHand.x += (this.chest.x + 5*s - this.rHand.x) * 0.1; this.rHand.y += (this.chest.y + 35*s - this.rHand.y) * 0.1;
+        }
+
+        if (!this.isPlayer) this.updateAI();
+        if (this.isPlayer) this.updateUI();
+    }
+
+    updateUI() {
+        const hpFill = document.getElementById('hud-hp');
+        const staFill = document.getElementById('hud-sta');
+        if(hpFill) hpFill.style.width = (this.hp / this.maxHp) * 100 + '%';
+        if(staFill) staFill.style.width = (this.stamina / this.maxStamina) * 100 + '%';
+        document.getElementById('hp-text').innerText = Math.ceil(this.hp) + (this.shieldHp > 0 ? ` (+${Math.ceil(this.shieldHp)})` : '');
+        document.getElementById('sta-text').innerText = Math.ceil(this.stamina);
+        gameCoinDisplay.innerText = `🪙 ${totalCoins}`;
+        
+        let hearts = "";
+        for (let i = 0; i < currentLives; i++) hearts += "❤️";
+        document.getElementById('hud-lives').innerText = hearts;
+    }
+
+    updateAI() {
+        if (this.isRagdoll || !players[0] || players[0].dead) return;
+        const speedMod = (this.statusTimers.frost > 0 ? 0.5 : 1) * (1 - this.ageFactor);
+        this.aiTimer += speedMod;
+        const fireInterval = this.isBoss ? 240 : Math.max(40, 180 - (currentLevel * 10));
+        if (this.aiTimer > fireInterval) {
+            // 5% chance to aim for a headshot, otherwise target the body
+            let target;
+            if (Math.random() < 0.05) {
+                target = players[0].head;
+            } else {
+                const bodyParts = [
+                    players[0].chest, players[0].chest, // Weighted to hit center mass often
+                    players[0].pelvis, 
+                    players[0].lFoot, players[0].rFoot
+                ];
+                target = bodyParts[Math.floor(Math.random() * bodyParts.length)];
+            }
+
+            // Add a small random offset so arrows scatter naturally across the body 
+            // instead of perfectly stacking on the exact same pixel every time.
+            let targetX = target.x + (Math.random() - 0.5) * 20;
+            let targetY = target.y + (Math.random() - 0.5) * 35;
+
+            let dx = targetX - this.chest.x;
+            let dy = targetY - this.chest.y;
+            
+            // Calculate precise ballistic trajectory (accounts for gravity drop over distance)
+            let v = this.isBoss ? 12 : 8; // Reduced speed to match new physics
+            let g = 0.1; // Arrow gravity
+            let mathX = dx;
+            let mathY = -dy; // Invert Y because canvas Y grows downwards
+            
+            let root = Math.pow(v, 4) - g * (g * mathX * mathX + 2 * mathY * v * v);
+            let angle = Math.atan2(dy, dx); // Fallback straight line
+            
+            if (root >= 0) {
+                // Formula finds the exact arc angle required to hit the coordinates
+                let tanTheta = (v * v - Math.sqrt(root)) / (g * mathX);
+                let theta = Math.atan(tanTheta);
+                if (mathX < 0) theta += Math.PI; // Adjust if shooting to the left
+                angle = -theta; // Convert standard math angle back to canvas angle
+            } else {
+                // Target is out of range, shoot at a 45-degree angle for maximum distance
+                angle = mathX > 0 ? -Math.PI / 4 : -3 * Math.PI / 4;
+            }
+            
+            // Fixed 3% chance to hit across all levels and enemies
+            let hitChance = 0.03; 
+            
+            if (this.infatuation > 0) {
+                hitChance -= this.infatuation; // Lower hit chance based on love arrows hit
+            }
+
+            const willHit = Math.random() < hitChance;
+            
+            let pwr = this.isBoss ? 12 : 8; 
+
+            if (!willHit) {
+                if (Math.random() < 0.5) {
+                    // Shoot way UP and FAR!
+                    angle -= (0.5 + Math.random() * 0.3); // Aim significantly higher
+                    pwr *= (2.0 + Math.random() * 0.5); // Massive speed boost so it clears the map entirely
+                } else {
+                    // Shoot DOWN and short
+                    angle += (0.6 + Math.random() * 0.4); // Aim lower
+                    pwr *= (0.3 + Math.random() * 0.2); // Extremely weak so it drops into the pit
+                }
+            }
+
+            this.fire(angle, pwr, this.isBoss ? 'boss_arrow' : 'default');
+            this.aiTimer = 0;
+        }
+    }
+
+    fire(angle, pwr, type) {
+        if (pwr < 4) return;
+        if (this.isPlayer) this.fireCooldown = 25; // Prevent rapid firing
+
+        let config = ARROW_TYPES[type];
+
+        if (config.burst) {
+            // Sequential firing
+            this.burstQueue.push({ count: config.burst, delay: config.burstDelay, timer: 0, type: type, angle: angle, pwr: pwr, spread: config.spread });
+            return;
+        }
+
+        let count = config.multishot || 1;
+        let spread = config.spread || 0;
+        let speedMult = config.laser ? 3.0 : 1.0; // Lasers are fast
+
+        for (let i = 0; i < count; i++) {
+            let offsetAngle = angle + (count > 1 ? (Math.random() - 0.5) * spread : 0);
+            // Removed the random speed modifier so shots travel at perfectly consistent speeds
+            let actualPwr = pwr * speedMult;
+            arrows.push(new Arrow(this.lHand.x, this.lHand.y, Math.cos(offsetAngle) * actualPwr, Math.sin(offsetAngle) * actualPwr, this, type));
+        }
+    }
+
+    takeDamage(dmg, part, arrowVel, ignoreArmor = false, damageSource = 'default') {
+        let finalDmg = dmg;
+        
+        // Six Paths is the only true one-shot arrow (ignores everything)
+        if (damageSource === 'six_paths') {
+            finalDmg = 99999;
+            ignoreArmor = true;
+        }
+
+        if (this.shieldHp > 0 && !ignoreArmor) {
+            this.shieldHp -= finalDmg;
+            if (this.shieldHp < 0) {
+                finalDmg = -this.shieldHp;
+                this.shieldHp = 0;
+            } else {
+                finalDmg = 0;
+            }
+        }
+
+        if (!ignoreArmor && finalDmg > 0 && damageSource !== 'six_paths') {
+            if (part === this.head && this.hasHelmet) {
+                this.helmetHp -= finalDmg;
+                finalDmg *= 0.2; 
+                if (this.helmetHp <= 0) {
+                    this.hasHelmet = false;
+                    worldItems.push(new ArmorPiece('helmet', this.head.x, this.head.y, arrowVel.x * 0.2, arrowVel.y * 0.2 - 2, this.scale));
+                }
+            } else if (part === this.chest && this.hasChestPlate) {
+                this.chestHp -= finalDmg;
+                finalDmg *= 0.4; 
+                if (this.chestHp <= 0) {
+                    this.hasChestPlate = false;
+                    worldItems.push(new ArmorPiece('chest', this.chest.x, this.chest.y, arrowVel.x * 0.2, arrowVel.y * 0.2 - 2, this.scale));
+                }
+            }
+        }
+
+        // Anti-One-Shot mechanic: No single normal arrow can 100-to-0 a target
+        if (damageSource !== 'six_paths' && this.hp >= this.maxHp && finalDmg >= this.maxHp) {
+            finalDmg = this.maxHp - 1; // Leaves them at exactly 1 HP if hit while at full health
+        }
+
+        this.hp -= finalDmg;
+        
+        if (!ignoreArmor) {
+            this.chest.x += (arrowVel.x || (Math.random() - 0.5) * 10) * 0.5;
+            this.chest.y += (arrowVel.y || (Math.random() - 0.5) * 10) * 0.5;
+        }
+
+        if (this.hp <= 0 && !this.dead) {
+            if (this.isPlayer && currentLives > 1) {
+                currentLives--;
+                this.hp = this.maxHp;
+                this.isRagdoll = true;
+                this.recoveryTimer = 120;
+                this.statusTimers = { fire: 0, poison: 0, shock: 0, frost: 0, trap: 0, bleed: 0 };
+                this.isAging = false;
+                this.ageFactor = 0;
+                this.infatuation = 0;
+            } else {
+                this.dead = true;
+                this.isRagdoll = true;
+                if (!this.isPlayer) {
+                    totalCoins += this.isBoss ? 150 : (currentLevel > 10 ? 10 : 5 + currentLevel);
+                    updateMenuUI();
+                    checkLevelClear();
+                } else {
+                    setTimeout(() => goToMenu(), 3000);
+                }
+            }
+        }
+    }
+
+    draw() {
+        let s = this.scale;
+        const drawSegment = (p1, p2, radius, color = '#fff') => {
+            let c = color;
+            if (this.statusTimers.poison > 0) c = '#86efac';
+            if (this.statusTimers.frost > 0) c = '#bfdbfe';
+            ctx.strokeStyle = '#000'; ctx.lineWidth = radius * 2 + 4; ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+            ctx.strokeStyle = c; ctx.lineWidth = radius * 2; ctx.stroke();
+        };
+
+        drawSegment(this.chest, this.rHand, 5 * s, this.isPlayer ? '#ddd' : (this.isBoss ? '#991b1b' : '#dd4444'));
+
+        const isAiming = (this.isPlayer && input.isDown) || (!this.isPlayer && !this.isRagdoll && this.aiTimer > (60/this.difficulty));
+        if (isAiming) {
+            const angle = this.isPlayer ? input.pullAngle : Math.atan2(players[0].chest.y - this.chest.y, players[0].chest.x - this.chest.x);
+            const bowBend = this.drawPower * 0.8 * s;
+            
+            ctx.save();
+            ctx.translate(this.lHand.x, this.lHand.y);
+            ctx.rotate(angle);
+            ctx.strokeStyle = '#facc15'; ctx.lineWidth = 4 * s; ctx.beginPath();
+            ctx.moveTo(0, -35 * s); ctx.quadraticCurveTo(20 * s - bowBend, 0, 0, 35 * s); ctx.stroke();
+            ctx.strokeStyle = '#fff'; ctx.lineWidth = 1 * s; ctx.beginPath();
+            ctx.moveTo(0, -35 * s); ctx.lineTo(-this.drawPower * 1.8 * s - 15 * s, 0); ctx.lineTo(0, 35 * s); ctx.stroke();
+            ctx.restore();
+        }
+
+        drawSegment(this.pelvis, this.lFoot, 7 * s);
+        drawSegment(this.pelvis, this.rFoot, 7 * s);
+        drawSegment(this.chest, this.pelvis, 11 * s);
+        drawSegment(this.chest, this.lHand, 5 * s, this.isPlayer ? '#fff' : (this.isBoss ? '#b91c1c' : '#ff5555'));
+        
+        if (this.hasChestPlate) {
+            const angle = Math.atan2(this.chest.y - this.pelvis.y, this.chest.x - this.pelvis.x) - Math.PI/2;
+            drawKnightArmor(ctx, 'chest', this.chest.x, this.chest.y, angle, s);
+        }
+
+        ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(this.head.x, this.head.y, 17 * s, 0, Math.PI*2); ctx.fill();
+        let hc = this.isPlayer ? '#fff' : (this.isBoss ? '#b91c1c' : '#ff5555');
+        if (this.statusTimers.poison > 0) hc = '#86efac';
+        if (this.statusTimers.frost > 0) hc = '#bfdbfe';
+        ctx.fillStyle = hc;
+        ctx.beginPath(); ctx.arc(this.head.x, this.head.y, 15 * s, 0, Math.PI*2); ctx.fill();
+
+        if (this.hasHelmet) {
+            const angle = Math.atan2(this.head.y - this.neck.y, this.head.x - this.neck.x) - Math.PI/2;
+            drawKnightArmor(ctx, 'helmet', this.head.x, this.head.y, angle, s);
+        }
+
+        if (this.shieldHp > 0) {
+            ctx.beginPath(); ctx.arc(this.chest.x, this.chest.y - 10 * s, 45 * s, 0, Math.PI*2);
+            ctx.strokeStyle = 'rgba(59, 130, 246, 0.5)'; ctx.lineWidth = 3; ctx.stroke();
+            ctx.fillStyle = 'rgba(59, 130, 246, 0.2)'; ctx.fill();
+        }
+    }
+}
+
+class Arrow {
+    constructor(x, y, vx, vy, owner, type) {
+        this.x = x; this.y = y; this.vx = vx; this.vy = vy;
+        this.owner = owner; this.type = type;
+        this.stuckIn = null; this.active = true;
+        this.config = ARROW_TYPES[type];
+        this.hitTargets = []; 
+        this.life = 0;
+        this.stuckTimer = 0;
+        this.rotation = Math.atan2(vy, vx);
+    }
+    update() {
+        this.life++;
+
+        if (this.stuckIn) {
+            this.x = this.stuckIn.x + this.offX; this.y = this.stuckIn.y + this.offY;
+            this.stuckTimer++;
+            
+            // DoT for Chainsaw
+            if (this.config.chainsaw && this.life % 10 === 0 && this.stuckTarget) {
+                this.stuckTarget.takeDamage(this.config.damage * 0.2, this.stuckIn, {x:0, y:0}, false, this.type);
+                particles.push(new Particle(this.x, this.y, '#ef4444'));
+            }
+            // Lift for Balloon
+            if (this.config.balloon && this.stuckTarget) {
+                if (this.stuckTimer > 180) { // Pops after approx 3 seconds
+                    this.active = false;
+                    for(let i=0; i<8; i++) particles.push(new Particle(this.x, this.y, '#f472b6'));
+                } else {
+                    this.stuckIn.y -= 2;
+                    this.stuckTarget.isRagdoll = true;
+                }
+            }
+            return;
+        }
+
+        // Flight Mechanics
+        if (this.config.rain && this.vy > 0 && !this.stuckIn) {
+            // When the arrow reaches its apex and starts falling, burst into Arrow Rain
+            for (let i = 0; i < 10; i++) {
+                let shard = new Arrow(
+                    this.x + (Math.random() - 0.5) * 150, 
+                    this.y - Math.random() * 80, 
+                    this.vx * 0.6 + (Math.random() - 0.5) * 3, 
+                    this.vy + Math.random() * 3, 
+                    this.owner, 
+                    'default'
+                );
+                // Use reduced damage for each rain arrow and mark as shard to prevent recursive effects
+                shard.config = {...ARROW_TYPES['default'], damage: 10, shard: true, color: this.config.color};
+                arrows.push(shard);
+            }
+            // Visual pop when splitting
+            for(let i=0; i<8; i++) particles.push(new Particle(this.x, this.y, this.config.color));
+            this.active = false;
+            return;
+        }
+
+        if (this.config.rocket) {
+            this.vx *= 1.03; this.vy *= 1.03;
+            particles.push(new Particle(this.x, this.y, '#fb923c'));
+        }
+        if (this.config.curve) {
+            if (this.life < 45) {
+                this.vy -= 0.1; // Curve upwards initially
+                this.vx += 0.03 * Math.sign(this.vx);
+            } else {
+                this.vy += 0.2; // Drop sharply after a certain point
+            }
+        }
+        if (this.config.circular) {
+            this.x += Math.cos(this.life * 0.2) * 5;
+            this.y += Math.sin(this.life * 0.2) * 5;
+        }
+        if (this.config.magnet) {
+            players.forEach(p => {
+                if (p === this.owner || p.dead) return;
+                const dist = Math.hypot(p.chest.x - this.x, p.chest.y - this.y);
+                if (dist < 150) {
+                    this.vx += (p.chest.x - this.x) * 0.01;
+                    this.vy += (p.chest.y - this.y) * 0.01;
+                }
+            });
+        }
+
+        this.x += this.vx; this.y += this.vy;
+        
+        if (this.config.weight !== 0 && !this.config.rocket) {
+            this.vy += 0.1 * (this.config.weight || 1);
+        }
+        this.rotation = this.config.spin ? this.life * 0.5 : Math.atan2(this.vy, this.vx);
+        if (this.config.laser) particles.push(new Particle(this.x, this.y, '#22d3ee'));
+        
+        players.forEach(p => {
+            if (p === this.owner || p.dead || this.hitTargets.includes(p)) return;
+            p.points.forEach(pt => {
+                if (this.stuckIn && !this.config.pierce) return; 
+                if (Math.hypot(this.x - pt.x, this.y - pt.y) < pt.radius + 10) {
+                    
+                    this.hitTargets.push(p);
+
+                    // Explosives
+                    if (this.config.explode) {
+                        createExplosion(this.x, this.y, this.config.explode, this.config.expDmg, this.config.color, this.type);
+                        if (this.config.firework) {
+                            for(let f=0; f<4; f++) {
+                                let shard = new Arrow(this.x, this.y, (Math.random()-0.5)*15, (Math.random()-0.5)*15, this.owner, 'default');
+                                shard.config = {...ARROW_TYPES['default'], damage: 5, shard: true, color: '#ec4899'};
+                                arrows.push(shard);
+                            }
+                        }
+                        this.active = false;
+                        return; // Arrow destroyed
+                    }
+
+                    if (!this.config.pierce) {
+                        this.stuckIn = pt; 
+                        this.stuckTarget = p;
+                        this.offX = this.x - pt.x; 
+                        this.offY = this.y - pt.y;
+                    }
+                    
+                    let dmg = this.config.damage;
+                    if (this.owner.isPlayer) {
+                        if (!this.config.shard) dmg += stats.damage * 10;
+                        if (this.config.years) dmg = currentLevel * 10;
+                    } else {
+                        if (this.config.shard) {
+                            dmg = 5;
+                        } else if (this.owner.isBoss) {
+                            dmg = 50; // Boss arrows deal exactly 50 damage
+                        } else {
+                            dmg = 10 + Math.floor((currentLevel - 1) / 10) * 15;
+                        }
+                    }
+                    
+                    // Apply aging status effect
+                    if (this.config.years) p.isAging = true;
+                    
+                    if (pt === p.head) dmg *= 3;
+                    p.takeDamage(dmg, pt, {x: this.vx, y: this.vy}, false, this.type);
+
+                    // Status Effects
+                    if (this.config.status) p.statusTimers[this.config.status] = this.config.duration;
+                    if (this.config.vampire && this.owner.isPlayer) this.owner.hp = Math.min(this.owner.maxHp, this.owner.hp + dmg * 0.4);
+                    if (this.config.shield && this.owner.isPlayer) this.owner.shieldHp += 50;
+                    
+                    // Love effect adds infatuation (penalty to enemy accuracy)
+                    if (this.config.love) {
+                        for(let i=0; i<5; i++) particles.push(new Particle(this.x, this.y, '#fda4af', 'heart'));
+                        p.infatuation += 0.2; // Increase chance to miss by 20% flat per arrow
+                    }
+
+                    if (this.config.glitch) { p.pelvis.x += (Math.random()-0.5)*200; p.pelvis.y -= 100; }
+                    if (this.config.hook) { p.pelvis.x += (this.owner.chest.x - p.pelvis.x) * 0.5; p.pelvis.y += (this.owner.chest.y - p.pelvis.y) * 0.5; }
+
+                    let knockback = this.config.force ? this.config.force : 0.5;
+                    pt.x += this.vx * knockback;
+                    pt.y += this.vy * knockback;
+                }
+            });
+        });
+
+        apples.forEach(a => {
+            if (!a.active) return;
+            if (Math.hypot(this.x - a.x, this.y - a.y) < a.radius + 10) {
+                a.active = false;
+                for(let i=0; i<15; i++) particles.push(new Particle(a.x, a.y, a.color));
+                
+                if (this.owner.isPlayer) {
+                    if (a.type === 'normal' || a.type === 'gold') {
+                        this.owner.hp = Math.min(this.owner.maxHp, this.owner.hp + 35);
+                    }
+                    if (a.type === 'great' || a.type === 'gold') {
+                        this.owner.stamina = Math.min(this.owner.maxStamina, this.owner.stamina + 50);
+                    }
+                    particles.push(new Particle(this.owner.head.x, this.owner.head.y - 30, a.color, 'heart'));
+                }
+            }
+        });
+
+        if (this.y > height + 200 || this.x > width + 500 || this.x < -500) this.active = false;
+    }
+    draw() {
+        ctx.save(); ctx.translate(this.x, this.y); ctx.rotate(this.rotation);
+        
+        if (this.config.spin && !this.config.axe) {
+            // Shuriken / Circular buzzsaw
+            ctx.fillStyle = this.config.color;
+            ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(10, 0); ctx.lineTo(0, 10); ctx.lineTo(-10, 0); ctx.fill();
+        } else if (this.config.axe) {
+            ctx.strokeStyle = '#64748b'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(-20, 0); ctx.lineTo(20, 0); ctx.stroke();
+            ctx.fillStyle = this.config.color; ctx.beginPath(); ctx.moveTo(10, -15); ctx.lineTo(25, 0); ctx.lineTo(10, 15); ctx.fill();
+        } else if (this.config.laser) {
+            ctx.strokeStyle = this.config.color; ctx.lineWidth = 5; ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.moveTo(-40, 0); ctx.lineTo(0, 0); ctx.stroke();
+        } else {
+            // Standard arrow shape
+            let s = this.config.scale || 1;
+            ctx.strokeStyle = this.config.color; ctx.lineWidth = (this.config.force ? 5 : 3) * s;
+            ctx.beginPath(); ctx.moveTo(-30 * s, 0); ctx.lineTo(0, 0); ctx.stroke();
+            ctx.fillStyle = this.config.color;
+            ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(-10 * s, -5 * s); ctx.lineTo(-10 * s, 5 * s); ctx.fill();
+            if (this.config.balloon) {
+                ctx.fillStyle = '#f472b6'; ctx.beginPath(); ctx.arc(-15, -15, 10, 0, Math.PI*2); ctx.fill();
+                ctx.strokeStyle = '#fff'; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(-15, -5); ctx.lineTo(-10, 0); ctx.stroke();
+            }
+        }
+        ctx.restore();
+    }
+}
+
+function drawAimWheel() {
+    if (!input.isDown || !players[0]) return;
+    const { startX, startY, x, y, pullDist } = input;
+    const radius = CONFIG.aimWheelRadius;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(startX, startY, radius, 0, Math.PI * 2); ctx.stroke();
+    const pullX = startX + Math.cos(input.pullAngle) * Math.min(pullDist, radius);
+    const pullY = startY + Math.sin(input.pullAngle) * Math.min(pullDist, radius);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.4)';
+    ctx.beginPath(); ctx.arc(pullX, pullY, 15, 0, Math.PI * 2); ctx.fill();
+    ctx.setLineDash([5, 5]); ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+    ctx.beginPath(); ctx.moveTo(startX, startY); ctx.lineTo(x, y); ctx.stroke();
+    ctx.setLineDash([]);
+}
+
+function checkLevelClear() {
+    const enemies = players.filter(p => !p.isPlayer && !p.dead);
+    if (enemies.length === 0) {
+        const beatBoss = currentLevel % 10 === 0;
+        
+        // Bonus 50 coins for clearing levels after level 10
+        if (currentLevel > 10) {
+            totalCoins += 50;
+            updateMenuUI();
+        }
+        
+        currentLevel++;
+        flashMsg(beatBoss ? "BOSS DEFEATED" : "LEVEL " + currentLevel);
+        setTimeout(resetLevel, 2000);
+    }
+}
+
+function flashMsg(t) { msg.innerText = t; msg.classList.add('show'); setTimeout(() => msg.classList.remove('show'), 1500); }
+
+function resetLevel() {
+    setupPlatforms();
+    levelIndicator.innerText = "LEVEL " + currentLevel;
+    players = [new Stickman(platforms[0].x + 125, platforms[0].y, true)];
+    currentLives = 3 + stats.extraLives;
+
+    if (currentLevel % 10 === 0) {
+        // Boss Level
+        const plat = platforms[1]; // Spawn boss on the second platform
+        players.push(new Stickman(plat.x + plat.w / 2, plat.y, false, 2 + currentLevel * 0.5, true));
+    } else {
+        const enemyCount = Math.min(2, Math.ceil(currentLevel / 1.5));
+        for (let i = 0; i < enemyCount; i++) {
+            const plat = platforms[1 + (i % (platforms.length - 1))];
+            players.push(new Stickman(plat.x + plat.w / 2, plat.y, false, 0.5 + currentLevel * 0.3));
+        }
+    }
+    arrows = [];
+    worldItems = [];
+    particles = [];
+    apples = [];
+    appleSpawnTimer = 100;
+}
+
+function goToMenu() {
+    gameState = 'menu';
+    mainMenu.style.display = 'flex';
+    gameHud.style.display = 'none';
+    topHud.style.display = 'none';
+    levelIndicator.style.display = 'none';
+    updateMenuUI();
+}
+
+function loop() {
+    ctx.fillStyle = '#232323'; ctx.fillRect(0,0,width,height);
+
+    platforms.forEach(p => {
+        ctx.fillStyle = '#444'; ctx.fillRect(p.x, p.y, p.w, p.h);
+        ctx.strokeStyle = '#111'; ctx.lineWidth = 4; ctx.strokeRect(p.x, p.y, p.w, p.h);
+    });
+
+    if (gameState === 'playing') {
+        appleSpawnTimer--;
+        if (appleSpawnTimer <= 0) {
+            apples.push(new Apple());
+            appleSpawnTimer = Math.random() * 150 + 100;
+        }
+
+        players.forEach(p => p.update());
+        arrows.forEach(a => a.update());
+        worldItems.forEach(item => item.update());
+        particles.forEach(pt => pt.update());
+        apples.forEach(a => a.update());
+        
+        arrows = arrows.filter(a => a.active);
+        worldItems = worldItems.filter(i => i.active);
+        particles = particles.filter(pt => pt.life > 0);
+        apples = apples.filter(a => a.active);
+    }
+
+    players.forEach(p => p.draw());
+    arrows.forEach(a => a.draw());
+    worldItems.forEach(item => item.draw());
+    apples.forEach(a => a.draw());
+    particles.forEach(pt => pt.draw());
+
+    if (gameState === 'playing') drawAimWheel();
+
+    requestAnimationFrame(loop);
+}
+
+window.addEventListener('mousedown', e => {
+    if (gameState !== 'playing' || e.target.tagName === 'BUTTON') return;
+    if (players[0] && players[0].fireCooldown > 0) return; // Enforce cooldown
+    input.isDown = true;
+    input.startX = e.clientX; input.startY = e.clientY;
+    input.x = e.clientX; input.y = e.clientY;
+});
+
+window.addEventListener('mousemove', e => {
+    if (gameState !== 'playing') return; // Stop custom dragging in the menu
+    input.x = e.clientX; input.y = e.clientY;
+    if (input.isDown) {
+        // Reversed dx and dy so you have to pull backward to aim forward!
+        const dx = input.startX - input.x;
+        const dy = input.startY - input.y;
+        input.pullDist = Math.hypot(dx, dy);
+        input.pullAngle = Math.atan2(dy, dx);
+    }
+});
+
+window.addEventListener('mouseup', () => {
+    if (gameState !== 'playing') return;
+    if (!input.isDown || !players[0]) return;
+    input.isDown = false;
+    // Reduced multiplier from 0.12 to 0.08 so you have to drag further for less power
+    const pwr = Math.min(input.pullDist * 0.08, CONFIG.maxPullPower);
+    players[0].fire(input.pullAngle, pwr, stats.selectedArrow);
+});
+
+window.addEventListener('touchstart', e => {
+    if (gameState !== 'playing') return; // Turn off game touches in menu to allow scrolling
+    const t = e.touches[0];
+    if (e.target.tagName === 'BUTTON') return;
+    window.dispatchEvent(new MouseEvent('mousedown', { clientX: t.clientX, clientY: t.clientY }));
+});
+window.addEventListener('touchmove', e => {
+    if (gameState !== 'playing') return; // Turn off game touches in menu to allow scrolling
+    const t = e.touches[0];
+    window.dispatchEvent(new MouseEvent('mousemove', { clientX: t.clientX, clientY: t.clientY }));
+});
+window.addEventListener('touchend', () => {
+    if (gameState !== 'playing') return;
+    window.dispatchEvent(new MouseEvent('mouseup', {}));
+});
+
+function buyUpgrade(type) {
+    if (type === 'extraLives' && stats[type] >= 2) return; // Cap at 5 lives total (3 base + 2 extra)
+    
+    const cost = (stats[type] + 1) * 10;
+    if (totalCoins >= cost) {
+        totalCoins -= cost;
+        stats[type]++;
+        updateMenuUI();
+    }
+}
+
+function updateMenuUI() {
+    menuGold.innerText = `🪙 ${totalCoins}`;
+    gameCoinDisplay.innerText = `🪙 ${totalCoins}`;
+    
+    const statusEl = document.getElementById('account-status');
+    if (statusEl) {
+        if (currentAccount) {
+            statusEl.innerText = "Logged in as: " + currentAccount;
+            statusEl.style.color = "var(--upgrade-green)";
+        } else {
+            statusEl.innerText = "Not logged in (Progress is local)";
+            statusEl.style.color = "var(--hp-red)";
+        }
+    }
+
+    Object.keys(stats).forEach(k => {
+        if (k === 'selectedArrow') return;
+        const lv = document.getElementById(`${k}-lv`);
+        const cost = document.getElementById(`${k}-cost`);
+        if (lv) lv.innerText = stats[k];
+        if (cost) {
+            if (k === 'extraLives' && stats[k] >= 2) {
+                cost.innerText = "MAX";
+            } else {
+                cost.innerText = (stats[k] + 1) * 10;
+            }
+        }
+    });
+    updateArrowShop();
+}
+
+function updateArrowShop() {
+    arrowList.innerHTML = '';
+    Object.keys(ARROW_TYPES).forEach(id => {
+        const arrow = ARROW_TYPES[id];
+        if (arrow.hidden) return; // Skip hidden arrows like boss_arrow
+        
+        const item = document.createElement('div');
+        item.className = `arrow-item ${arrow.unlocked ? '' : 'locked'} ${stats.selectedArrow === id ? 'active' : ''}`;
+        
+        let visualDot = `<span style="display:inline-block; width:10px; height:10px; border-radius:50%; background:${arrow.color}; margin-right:8px;"></span>`;
+        item.innerHTML = `<div>${visualDot}<span>${arrow.name}</span></div> <span>${arrow.unlocked ? '' : '🪙'+arrow.cost}</span>`;
+        
+        item.onclick = (e) => {
+            e.stopPropagation();
+            if (arrow.unlocked) stats.selectedArrow = id;
+            else if (totalCoins >= arrow.cost) {
+                totalCoins -= arrow.cost;
+                arrow.unlocked = true;
+                stats.selectedArrow = id;
+            }
+            updateMenuUI();
+        };
+        arrowList.appendChild(item);
+    });
+}
+
+playBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    mainMenu.style.display = 'none';
+    gameHud.style.display = 'flex';
+    topHud.style.display = 'flex';
+    levelIndicator.style.display = 'block';
+    gameState = 'playing';
+    resetLevel();
+});
+
+// --- FIREBASE ACCOUNT SYSTEM ---
+
+window.showMessage = function(msg) {
+    document.getElementById('message-modal-text').innerText = msg;
+    document.getElementById('message-modal').style.display = 'flex';
+};
+window.closeMessageModal = function() {
+    document.getElementById('message-modal').style.display = 'none';
+};
+
+window.openAccountModal = function() {
+    document.getElementById('account-modal').style.display = 'flex';
+    document.getElementById('account-delete-confirm-view').style.display = 'none';
+    document.getElementById('admin-login-view').style.display = 'none';
+    document.getElementById('admin-panel-view').style.display = 'none';
+    if (currentAccount) {
+        document.getElementById('account-login-view').style.display = 'none';
+        document.getElementById('account-logged-view').style.display = 'block';
+        document.getElementById('acc-display-name').innerText = currentAccount;
+    } else {
+        document.getElementById('account-login-view').style.display = 'block';
+        document.getElementById('account-logged-view').style.display = 'none';
+    }
+};
+
+window.closeAccountModal = function() {
+    document.getElementById('account-modal').style.display = 'none';
+};
+
+window.showAdminLogin = function() {
+    document.getElementById('account-login-view').style.display = 'none';
+    document.getElementById('admin-login-view').style.display = 'block';
+};
+
+window.verifyAdminCode = function() {
+    const code = document.getElementById('admin-code-input').value;
+    if (code === "admin123") {
+        document.getElementById('admin-login-view').style.display = 'none';
+        document.getElementById('admin-panel-view').style.display = 'block';
+        document.getElementById('admin-code-input').value = '';
+        window.loadAdminAccountList();
+    } else {
+        window.showMessage("Invalid Admin Code!");
+    }
+};
+
+window.loadAdminAccountList = async function() {
+    const listEl = document.getElementById('admin-account-list');
+    listEl.innerHTML = '<div style="text-align:center; padding:10px;">Loading accounts...</div>';
+    let accounts = [];
+
+    if (db) {
+        try {
+            const colRef = collection(db, 'artifacts', appId, 'public', 'data', 'accounts');
+            const snap = await getDocs(colRef);
+            snap.forEach(docSnap => accounts.push(docSnap.id));
+        } catch (e) {
+            listEl.innerHTML = '<div style="color:var(--hp-red); padding:5px;">Error loading cloud accounts.</div>';
+            return;
+        }
+    } else {
+        try {
+            let localAccs = JSON.parse(localStorage.getItem('ragdoll_accounts') || '{}');
+            accounts = Object.keys(localAccs);
+        } catch (e) {
+            listEl.innerHTML = '<div style="color:var(--hp-red); padding:5px;">Error loading local accounts.</div>';
+            return;
+        }
+    }
+
+    if (accounts.length === 0) {
+        listEl.innerHTML = '<div style="text-align:center; padding:10px;">No accounts found.</div>';
+        return;
+    }
+
+    listEl.innerHTML = '';
+    accounts.forEach(acc => {
+        let div = document.createElement('div');
+        div.style = "padding: 8px; border-bottom: 1px solid #333; cursor: pointer; text-align: left; transition: background 0.2s;";
+        div.innerText = "👤 " + acc;
+        div.onmouseover = () => div.style.background = "#333";
+        div.onmouseout = () => div.style.background = "transparent";
+        div.onclick = () => {
+            document.getElementById('admin-target-user').value = acc;
+        };
+        listEl.appendChild(div);
+    });
+};
+
+window.applyTimeout = async function() {
+    const targetUser = document.getElementById('admin-target-user').value.trim();
+    const timeMinutes = parseInt(document.getElementById('admin-timeout-time').value.trim());
+
+    if (!targetUser || isNaN(timeMinutes) || timeMinutes <= 0) {
+        return window.showMessage("Please enter a valid username and time.");
+    }
+
+    if (db) {
+        try {
+            const userRef = doc(db, 'artifacts', appId, 'public', 'data', 'accounts', targetUser);
+            const snap = await getDoc(userRef);
+            if (!snap.exists()) return window.showMessage("Player not found in cloud.");
+            
+            await setDoc(userRef, { timeoutUntil: Date.now() + (timeMinutes * 60000) }, { merge: true });
+            window.showMessage(`Player ${targetUser} has been timed out for ${timeMinutes} minutes!`);
+        } catch (e) {
+            window.showMessage("Error: " + e.message);
+        }
+    } else {
+        // Safe Local Storage Fallback
+        try {
+            let localAccs = JSON.parse(localStorage.getItem('ragdoll_accounts') || '{}');
+            if (!localAccs[targetUser]) return window.showMessage("Player not found locally.");
+            
+            localAccs[targetUser].timeoutUntil = Date.now() + (timeMinutes * 60000);
+            localStorage.setItem('ragdoll_accounts', JSON.stringify(localAccs));
+            window.showMessage(`Player ${targetUser} has been timed out for ${timeMinutes} minutes locally!`);
+        } catch (e) {
+            window.showMessage("Error applying local timeout.");
+        }
+    }
+    document.getElementById('admin-target-user').value = '';
+    document.getElementById('admin-timeout-time').value = '';
+};
+
+window.promptDeleteAccount = function() {
+    document.getElementById('account-logged-view').style.display = 'none';
+    document.getElementById('account-delete-confirm-view').style.display = 'block';
+};
+
+window.cancelDeleteAccount = function() {
+    document.getElementById('account-delete-confirm-view').style.display = 'none';
+    document.getElementById('account-logged-view').style.display = 'block';
+};
+
+window.confirmDeleteAccount = async function() {
+    if (!currentAccount) return;
+    const userToDelete = currentAccount;
+    
+    if (db) {
+        try {
+            const userRef = doc(db, 'artifacts', appId, 'public', 'data', 'accounts', userToDelete);
+            await deleteDoc(userRef);
+        } catch (e) {
+            return window.showMessage("Error deleting cloud account: " + e.message);
+        }
+    } else {
+        try {
+            let localAccs = JSON.parse(localStorage.getItem('ragdoll_accounts') || '{}');
+            delete localAccs[userToDelete];
+            localStorage.setItem('ragdoll_accounts', JSON.stringify(localAccs));
+        } catch (e) {
+            return window.showMessage("Error deleting local account.");
+        }
+    }
+    
+    currentAccount = null;
+    document.getElementById('acc-user').value = '';
+    document.getElementById('acc-pass').value = '';
+    window.showMessage("Account successfully deleted.");
+    document.getElementById('account-delete-confirm-view').style.display = 'none';
+    window.closeAccountModal();
+    updateMenuUI();
+};
+
+function getSaveDataObj() {
+    let saveData = { level: currentLevel, coins: totalCoins, stats: stats, unlockedArrows: {} };
+    Object.keys(ARROW_TYPES).forEach(id => { saveData.unlockedArrows[id] = ARROW_TYPES[id].unlocked; });
+    return saveData;
+}
+
+function loadSaveDataObj(saveData) {
+    if (!saveData) return;
+    if (saveData.level) currentLevel = saveData.level;
+    if (saveData.coins !== undefined) totalCoins = saveData.coins;
+    if (saveData.stats) stats = {...stats, ...saveData.stats};
+    if (saveData.unlockedArrows) {
+        Object.keys(saveData.unlockedArrows).forEach(id => {
+            if (ARROW_TYPES[id]) ARROW_TYPES[id].unlocked = saveData.unlockedArrows[id];
+        });
+    }
+    levelIndicator.innerText = "LEVEL " + currentLevel;
+}
+
+window.registerAccount = async function() {
+    const user = document.getElementById('acc-user').value.trim();
+    const pass = document.getElementById('acc-pass').value.trim();
+    if (user.length < 3 || pass.length < 3) return window.showMessage("Username and password must be at least 3 characters.");
+
+    const saveData = getSaveDataObj();
+
+    if (db) {
+        if (!firebaseUser) return window.showMessage("Connecting to server, please wait...");
+        try {
+            const userRef = doc(db, 'artifacts', appId, 'public', 'data', 'accounts', user);
+            const snap = await getDoc(userRef);
+            if (snap.exists()) return window.showMessage("Username already exists. Please choose another or login.");
+
+            await setDoc(userRef, { password: pass, data: saveData });
+            currentAccount = user;
+            window.showMessage("Account created! You are now logged in.");
+            window.closeAccountModal();
+            updateMenuUI();
+        } catch (e) { window.showMessage("Error connecting: " + e.message); }
+    } else {
+        // Safe Local Storage Fallback
+        try {
+            let localAccs = JSON.parse(localStorage.getItem('ragdoll_accounts') || '{}');
+            if (localAccs[user]) return window.showMessage("Username already exists locally. Please login.");
+            localAccs[user] = { password: pass, data: saveData };
+            localStorage.setItem('ragdoll_accounts', JSON.stringify(localAccs));
+            currentAccount = user;
+            window.showMessage("Local account created!");
+            window.closeAccountModal();
+            updateMenuUI();
+        } catch (e) { window.showMessage("Error saving locally. Your browser might be blocking local storage."); }
+    }
+};
+
+window.loginAccount = async function() {
+    const user = document.getElementById('acc-user').value.trim();
+    const pass = document.getElementById('acc-pass').value.trim();
+    if (!user) return;
+
+    if (db) {
+        if (!firebaseUser) return window.showMessage("Connecting to server, please wait...");
+        try {
+            const userRef = doc(db, 'artifacts', appId, 'public', 'data', 'accounts', user);
+            const snap = await getDoc(userRef);
+            if (!snap.exists()) return window.showMessage("Account not found.");
+
+            const accData = snap.data();
+            if (accData.password !== pass) return window.showMessage("Incorrect password.");
+
+            // Check if account is currently timed out
+            if (accData.timeoutUntil && Date.now() < accData.timeoutUntil) {
+                const remaining = Math.ceil((accData.timeoutUntil - Date.now()) / 60000);
+                return window.showMessage(`Account suspended. Try again in ${remaining} minute(s).`);
+            }
+
+            loadSaveDataObj(accData.data);
+            currentAccount = user;
+            window.showMessage("Welcome back, " + user + "!");
+            window.closeAccountModal();
+            updateMenuUI();
+        } catch (e) { window.showMessage("Error: " + e.message); }
+    } else {
+        // Safe Local Storage Fallback
+        try {
+            let localAccs = JSON.parse(localStorage.getItem('ragdoll_accounts') || '{}');
+            if (!localAccs[user]) return window.showMessage("Account not found locally.");
+            if (localAccs[user].password !== pass) return window.showMessage("Incorrect password.");
+
+            // Check local timeout
+            if (localAccs[user].timeoutUntil && Date.now() < localAccs[user].timeoutUntil) {
+                const remaining = Math.ceil((localAccs[user].timeoutUntil - Date.now()) / 60000);
+                return window.showMessage(`Account suspended. Try again in ${remaining} minute(s).`);
+            }
+
+            loadSaveDataObj(localAccs[user].data);
+            currentAccount = user;
+            window.showMessage("Welcome back, " + user + "!");
+            window.closeAccountModal();
+            updateMenuUI();
+        } catch (e) { window.showMessage("Error loading from local storage."); }
+    }
+};
+
+window.logoutAccount = function() {
+    currentAccount = null;
+    document.getElementById('acc-user').value = '';
+    document.getElementById('acc-pass').value = '';
+    window.showMessage("Logged out.");
+    window.closeAccountModal();
+    updateMenuUI();
+};
+
+window.saveProgress = async function() {
+    if (!currentAccount) return window.openAccountModal();
+    const saveData = getSaveDataObj();
+
+    if (db) {
+        try {
+            const userRef = doc(db, 'artifacts', appId, 'public', 'data', 'accounts', currentAccount);
+            await setDoc(userRef, { data: saveData }, { merge: true });
+            window.showMessage("Progress saved successfully to cloud account: " + currentAccount);
+        } catch (e) { window.showMessage("Error saving: " + e.message); }
+    } else {
+        // Safe Local Storage Fallback
+        try {
+            let localAccs = JSON.parse(localStorage.getItem('ragdoll_accounts') || '{}');
+            if (localAccs[currentAccount]) {
+                localAccs[currentAccount].data = saveData;
+                localStorage.setItem('ragdoll_accounts', JSON.stringify(localAccs));
+                window.showMessage("Progress saved successfully to local account: " + currentAccount);
+            }
+        } catch (e) { window.showMessage("Error saving locally."); }
+    }
+};
+
+window.buyUpgrade = buyUpgrade;
+window.goToMenu = goToMenu;
+
+// Warn the user before they close the tab so they don't lose progress
+window.addEventListener('beforeunload', function (e) {
+    if (!currentAccount) {
+        e.preventDefault();
+        e.returnValue = 'You are not logged in! Your progress will be lost if you leave without saving to an account.';
+    }
+});
+
+updateMenuUI();
+loop();
+</script>
+</body>
+</html>
